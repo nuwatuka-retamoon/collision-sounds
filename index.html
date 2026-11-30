@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>綺麗な衝突音</title>
+    <style>
+      :root {
+        --bg: #f4f1ea;
+        --panel: #fffdf8;
+        --ink: #23211c;
+        --ink-soft: #5c574c;
+        --line: #ddd5c4;
+        --accent: #0e7a6d;
+        --accent-ink: #ffffff;
+        --stage-bg: #10151d;
+        --stage-line: #2a3444;
+        --chip: #ece7da;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17181a;
+          --panel: #212226;
+          --ink: #ece9e2;
+          --ink-soft: #a8a49a;
+          --line: #3a3b40;
+          --accent: #2fbfa9;
+          --accent-ink: #0c2420;
+          --stage-bg: #0b0f16;
+          --stage-line: #232c3b;
+          --chip: #2c2d31;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      button, select, input { font: inherit; color: inherit; }
+      button, select, input[type="range"] { min-height: 2.25rem; }
+      main {
+        max-width: 62rem;
+        margin: 0 auto;
+        padding: 1rem clamp(0.75rem, 3vw, 1.5rem) 2.5rem;
+      }
+      h1 {
+        font-size: 1.45rem;
+        margin: 0.5rem 0 0.25rem;
+        letter-spacing: 0.02em;
+      }
+      .lead {
+        margin: 0 0 1rem;
+        color: var(--ink-soft);
+        font-size: 0.95rem;
+      }
+
+      /* ---- stage: strict 16:9, canvas backing store also 16:9 ---- */
+      .stage-wrap {
+        aspect-ratio: 16 / 9;
+        width: 100%;
+        background: var(--stage-bg);
+        border: 1px solid var(--stage-line);
+        border-radius: 10px;
+        overflow: hidden;
+        position: relative;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .stage-hint {
+        position: absolute;
+        inset: auto 0 0.6rem 0;
+        text-align: center;
+        color: #cfe3de;
+        font-size: 0.85rem;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.4s;
+      }
+      .stage-hint.show { opacity: 0.9; }
+
+      /* ---- controls ---- */
+      .panel {
+        margin-top: 1rem;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 1rem 1.1rem 1.1rem;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+        gap: 0.9rem 1.4rem;
+      }
+      .field label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 0.9rem;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+      }
+      .field label .val {
+        font-weight: 400;
+        color: var(--ink-soft);
+        font-variant-numeric: tabular-nums;
+      }
+      select {
+        width: 100%;
+        padding: 0.35rem 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--panel);
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 1rem;
+      }
+      .actions button {
+        padding: 0.45rem 1.1rem;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--chip);
+        cursor: pointer;
+      }
+      .actions button.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      .actions button:active { transform: translateY(1px); }
+
+      .preview {
+        margin-top: 1.2rem;
+      }
+      .preview h2 {
+        font-size: 0.95rem;
+        margin: 0 0 0.5rem;
+      }
+      .preview .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .preview button {
+        padding: 0.4rem 0.95rem;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        cursor: pointer;
+        font-size: 0.9rem;
+      }
+      .preview button:hover { border-color: var(--accent); }
+      .note {
+        margin-top: 1rem;
+        font-size: 0.85rem;
+        color: var(--ink-soft);
+      }
+      .field .hint {
+        margin: 0.3rem 0 0;
+        font-size: 0.8rem;
+        color: var(--ink-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>綺麗な衝突音</h1>
+      <p class="lead">ボールが壁やボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。</p>
+
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="stage" width="960" height="540" aria-label="ボールが跳ね回るステージ"></canvas>
+        <div class="stage-hint" id="stageHint">画面をタップ／クリックすると音が出ます</div>
+      </div>
+
+      <section class="panel" aria-label="設定">
+        <div class="grid">
+          <div class="field">
+            <label for="countRange">ボールの数 <span class="val" id="countVal">8 個</span></label>
+            <input type="range" id="countRange" min="1" max="30" step="1" value="8" />
+          </div>
+          <div class="field">
+            <label for="volumeRange">音量 <span class="val" id="volumeVal">70%</span></label>
+            <input type="range" id="volumeRange" min="0" max="100" step="1" value="70" />
+          </div>
+          <div class="field">
+            <label for="restRange">反発係数 <span class="val" id="restVal">0.98</span></label>
+            <input type="range" id="restRange" min="0.50" max="1.00" step="0.01" value="0.98" />
+            <p class="hint">壁とボール同士、両方の跳ね返りの強さです。1.00 で減衰なし。</p>
+          </div>
+          <div class="field">
+            <label for="wallSound">壁に当たる音</label>
+            <select id="wallSound">
+              <option value="crystal" selected>クリスタル</option>
+              <option value="glass">グラス</option>
+              <option value="bowl">金属ボウル</option>
+              <option value="wood">木</option>
+              <option value="drop">水滴</option>
+              <option value="chime">風鈴</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ballSound">ボール同士の音</label>
+            <select id="ballSound">
+              <option value="glass" selected>グラス</option>
+              <option value="crystal">クリスタル</option>
+              <option value="bowl">金属ボウル</option>
+              <option value="wood">木</option>
+              <option value="drop">水滴</option>
+              <option value="chime">風鈴</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="pauseBtn">一時停止</button>
+          <button type="button" id="resetBtn">ボールを入れ直す</button>
+        </div>
+
+        <div class="preview">
+          <h2>音色を試聴</h2>
+          <div class="row">
+            <button type="button" data-preview="crystal">クリスタル</button>
+            <button type="button" data-preview="glass">グラス</button>
+            <button type="button" data-preview="bowl">金属ボウル</button>
+            <button type="button" data-preview="wood">木</button>
+            <button type="button" data-preview="drop">水滴</button>
+            <button type="button" data-preview="chime">風鈴</button>
+          </div>
+        </div>
+        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。</p>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      /* ================= Audio: all synthesized, no samples ================= */
+      var actx = null;
+      var master = null;
+      var noiseBuf = null;
+      var activeVoices = 0;
+      var MAX_VOICES = 14;
+
+      function ensureAudio() {
+        if (!actx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          actx = new AC();
+          var comp = actx.createDynamicsCompressor();
+          comp.threshold.value = -18;
+          comp.ratio.value = 6;
+          comp.connect(actx.destination);
+          master = actx.createGain();
+          master.gain.value = parseFloat(volumeRange.value) / 100 * 0.9;
+          master.connect(comp);
+          // shared noise buffer (2s white noise)
+          noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+          var d = noiseBuf.getChannelData(0);
+          for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        if (actx.state === "suspended") actx.resume();
+        return true;
+      }
+
+      // One decaying partial (oscillator + exponential envelope).
+      function partial(freq, gainPeak, decay, type, delay) {
+        if (activeVoices > MAX_VOICES) return;
+        var t0 = actx.currentTime + (delay || 0);
+        var osc = actx.createOscillator();
+        osc.type = type || "sine";
+        osc.frequency.value = freq;
+        var g = actx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(Math.max(gainPeak, 0.0002), t0 + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        osc.connect(g); g.connect(master);
+        activeVoices++;
+        osc.onended = function () { activeVoices--; };
+        osc.start(t0); osc.stop(t0 + decay + 0.05);
+      }
+
+      // Short filtered noise burst = the "attack" of a hit.
+      function noiseHit(gainPeak, decay, filterFreq, type) {
+        if (activeVoices > MAX_VOICES) return;
+        var t0 = actx.currentTime;
+        var src = actx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.playbackRate.value = 0.9 + Math.random() * 0.2;
+        var f = actx.createBiquadFilter();
+        f.type = type || "highpass";
+        f.frequency.value = filterFreq;
+        var g = actx.createGain();
+        g.gain.setValueAtTime(gainPeak, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        src.connect(f); f.connect(g); g.connect(master);
+        activeVoices++;
+        src.onended = function () { activeVoices--; };
+        src.start(t0); src.stop(t0 + decay + 0.05);
+      }
+
+      var CHIME_SCALE = [1568, 1760, 2093, 2349, 2637, 3136];
+
+      // kind: crystal | glass | bowl | wood | drop | chime
+      // strength: 0..1 (impact), position: 0..1 (where it hit, left→right)
+      function playSound(kind, strength, position) {
+        if (!ensureAudio()) return;
+        var vol = 0.08 + strength * 0.6;
+        var pf = 0.88 + position * 0.28; // pitch factor from hit position
+        var i, f;
+        switch (kind) {
+          case "crystal":
+            f = 1568 * pf;
+            partial(f, vol, 1.9);
+            partial(f * 2.00, vol * 0.45, 1.4);
+            partial(f * 2.74, vol * 0.34, 1.0);
+            partial(f * 3.76, vol * 0.20, 0.7);
+            noiseHit(vol * 0.25, 0.03, 5000);
+            break;
+          case "glass":
+            f = 2637 * pf;
+            partial(f, vol * 0.8, 0.65);
+            partial(f * 1.48, vol * 0.4, 0.45);
+            partial(f * 2.09, vol * 0.28, 0.32);
+            partial(f * 2.94, vol * 0.16, 0.22);
+            noiseHit(vol * 0.3, 0.025, 6000);
+            break;
+          case "bowl":
+            f = 523 * pf;
+            partial(f, vol, 3.2);
+            partial(f * 2.76, vol * 0.5, 2.4);
+            partial(f * 5.40, vol * 0.26, 1.5);
+            partial(f * 8.93, vol * 0.12, 0.8);
+            noiseHit(vol * 0.15, 0.03, 3000);
+            break;
+          case "wood":
+            f = 392 * pf;
+            partial(f, vol * 0.9, 0.2, "triangle");
+            partial(f * 2.0, vol * 0.25, 0.1, "sine");
+            noiseHit(vol * 0.7, 0.05, 900, "bandpass");
+            break;
+          case "drop": {
+            if (activeVoices > MAX_VOICES) break;
+            var t0 = actx.currentTime;
+            var osc = actx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(880 * pf, t0);
+            osc.frequency.exponentialRampToValueAtTime(240 * pf, t0 + 0.22);
+            var g = actx.createGain();
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38);
+            osc.connect(g); g.connect(master);
+            activeVoices++;
+            osc.onended = function () { activeVoices--; };
+            osc.start(t0); osc.stop(t0 + 0.45);
+            break;
+          }
+          case "chime": {
+            var picks = [];
+            while (picks.length < 2) {
+              var n = CHIME_SCALE[Math.floor(Math.random() * CHIME_SCALE.length)];
+              if (picks.indexOf(n) === -1) picks.push(n);
+            }
+            for (i = 0; i < picks.length; i++) {
+              var cf = picks[i] * (0.97 + position * 0.06);
+              var dl = i * (0.05 + Math.random() * 0.1);
+              partial(cf, vol * 0.75, 2.6, "sine", dl);
+              partial(cf * 2.76, vol * 0.28, 1.6, "sine", dl);
+              partial(cf * 5.40, vol * 0.10, 0.9, "sine", dl);
+            }
+            break;
+          }
+        }
+      }
+
+      /* ================= Stage & physics (logical 960x540, 16:9) ================= */
+      var W = 960, H = 540;
+      var canvas = document.getElementById("stage");
+      var ctx = canvas.getContext("2d");
+
+      // Backing store scaled by DPR but kept exactly 16:9 so circles stay circles.
+      (function fitCanvas() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      })();
+
+      var COLORS = ["#ffd166", "#8ecae6", "#ffb4a2", "#b9fbc0", "#f1c0e8", "#a3cef1", "#ffc8dd", "#caffbf", "#fdffb6", "#9bf6ff", "#ff9f6e", "#c3aed6", "#7fd8a4", "#f9a8c9"];
+      // size stages (radius centers): small → large; jittered within a stage
+      var SIZE_STAGES = [13.5, 16, 18.5, 21, 23.5];
+      var balls = [];
+      var ripples = [];
+      var GRAV = 620;          // px/s^2
+      var rest = 0.98;         // restitution for walls AND ball-vs-ball (slider)
+      var running = true;
+
+      // Pick a color / size stage that is not (or least) present among the
+      // balls currently on stage, judged from the live `balls` array — so
+      // reducing then re-adding re-evaluates against the current mix.
+      function pickColor() {
+        var counts = COLORS.map(function () { return 0; });
+        for (var i = 0; i < balls.length; i++) {
+          var idx = COLORS.indexOf(balls[i].color);
+          if (idx >= 0) counts[idx]++;
+        }
+        var min = Math.min.apply(null, counts);
+        var cands = [];
+        for (var j = 0; j < counts.length; j++) if (counts[j] === min) cands.push(COLORS[j]);
+        return cands[Math.floor(Math.random() * cands.length)];
+      }
+
+      function stageOf(r) {
+        var best = 0, bd = Infinity;
+        for (var i = 0; i < SIZE_STAGES.length; i++) {
+          var d = Math.abs(r - SIZE_STAGES[i]);
+          if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+      }
+
+      function pickRadius() {
+        var counts = SIZE_STAGES.map(function () { return 0; });
+        for (var i = 0; i < balls.length; i++) counts[stageOf(balls[i].r)]++;
+        var min = Math.min.apply(null, counts);
+        var cands = [];
+        for (var j = 0; j < counts.length; j++) if (counts[j] === min) cands.push(j);
+        var stage = cands[Math.floor(Math.random() * cands.length)];
+        // jitter within the stage, kept clear of neighbouring stages
+        return SIZE_STAGES[stage] + (Math.random() - 0.5) * 1.6;
+      }
+
+      function makeBall() {
+        var r = pickRadius();
+        return {
+          x: r + Math.random() * (W - r * 2),
+          y: r + Math.random() * (H * 0.55),
+          vx: (Math.random() - 0.5) * 420,
+          vy: (Math.random() - 0.5) * 200,
+          r: r,
+          color: pickColor(),
+          lastSnd: 0
+        };
+      }
+
+      function setBallCount(n) {
+        while (balls.length < n) balls.push(makeBall());
+        while (balls.length > n) balls.pop();
+      }
+
+      function ripple(x, y, color, size) {
+        ripples.push({ x: x, y: y, r: size, a: 0.55, color: color });
+        if (ripples.length > 40) ripples.shift();
+      }
+
+      var wallSoundSel = document.getElementById("wallSound");
+      var ballSoundSel = document.getElementById("ballSound");
+      var countRange = document.getElementById("countRange");
+      var countVal = document.getElementById("countVal");
+      var volumeRange = document.getElementById("volumeRange");
+      var volumeVal = document.getElementById("volumeVal");
+      var restRange = document.getElementById("restRange");
+      var restVal = document.getElementById("restVal");
+
+      function strengthOf(speed) {
+        return Math.min(1, Math.max(0.06, speed / 640));
+      }
+
+      /* ---- solver tuning ----
+         The frame step is integrated in substeps, and each substep runs
+         several wall+pair solve iterations. Pair separation is split by
+         mass ratio (not 50/50), and the final wall clamp reflects the
+         wall-facing velocity component instead of only fixing position.
+         None of this scales velocity by anything but `rest`, so at
+         rest = 1.00 the simulation neither gains nor loses energy.
+         REST_EPS: wall-approach speeds below this are treated as resting
+         contact — the velocity is passed through unchanged (position is
+         still kept inside), so micro-bounces against the floor cannot
+         accumulate losses; anything faster reflects with `rest`. */
+      var SUBSTEPS = 6;
+      var ITERATIONS = 3;
+      var REST_EPS = 4; // px/s
+
+      // One wall pass for one ball. Only velocity INTO the wall is ever
+      // touched, and only by `rest` (or not at all for resting contact).
+      // Position is mirrored back across the wall surface instead of
+      // being clamped onto it: clamping discards the overshoot distance
+      // every bounce, which quietly drains height even at rest = 1.00,
+      // while mirroring keeps the overshoot as travel on the way back.
+      function solveWalls(b) {
+        if (b.x < b.r) {
+          if (b.vx < 0) {
+            if (b.vx < -30) {
+              playSound(wallSoundSel.value, strengthOf(-b.vx), b.y / H);
+              ripple(b.x, b.y, b.color, b.r);
+            }
+            if (-b.vx > REST_EPS) b.vx = -b.vx * rest;
+          }
+          b.x = 2 * b.r - b.x;
+          if (b.x < b.r || b.x > W - b.r) b.x = b.r;
+        } else if (b.x > W - b.r) {
+          if (b.vx > 0) {
+            if (b.vx > 30) {
+              playSound(wallSoundSel.value, strengthOf(b.vx), b.y / H);
+              ripple(b.x, b.y, b.color, b.r);
+            }
+            if (b.vx > REST_EPS) b.vx = -b.vx * rest;
+          }
+          b.x = 2 * (W - b.r) - b.x;
+          if (b.x < b.r || b.x > W - b.r) b.x = W - b.r;
+        }
+        if (b.y < b.r) {
+          if (b.vy < 0) {
+            if (b.vy < -30) {
+              playSound(wallSoundSel.value, strengthOf(-b.vy), b.x / W);
+              ripple(b.x, b.y, b.color, b.r);
+            }
+            if (-b.vy > REST_EPS) b.vy = -b.vy * rest;
+          }
+          b.y = 2 * b.r - b.y;
+          if (b.y < b.r || b.y > H - b.r) b.y = b.r;
+        } else if (b.y > H - b.r) {
+          if (b.vy > 0) {
+            if (b.vy > 30) {
+              playSound(wallSoundSel.value, strengthOf(b.vy), b.x / W);
+              ripple(b.x, b.y, b.color, b.r);
+            }
+            if (b.vy > REST_EPS) b.vy = -b.vy * rest;
+          }
+          b.y = 2 * (H - b.r) - b.y;
+          if (b.y < b.r || b.y > H - b.r) b.y = H - b.r;
+        }
+      }
+
+      // Pair pass: separate by mass ratio, then impulse along the normal.
+      // soundFx: play sound/ripple for the hit (first iteration only).
+      function solvePairs(soundFx) {
+        for (var i = 0; i < balls.length; i++) {
+          for (var j = i + 1; j < balls.length; j++) {
+            var a = balls[i], c = balls[j];
+            var dx = c.x - a.x, dy = c.y - a.y;
+            var minD = a.r + c.r;
+            var d2 = dx * dx + dy * dy;
+            if (d2 > 0 && d2 < minD * minD) {
+              var d = Math.sqrt(d2);
+              var nx = dx / d, ny = dy / d;
+              var ma = a.r * a.r, mc = c.r * c.r;
+              var overlap = minD - d;
+              // lighter ball moves more: split by inverse mass
+              var pushA = overlap * (mc / (ma + mc));
+              var pushC = overlap * (ma / (ma + mc));
+              a.x -= nx * pushA; a.y -= ny * pushA;
+              c.x += nx * pushC; c.y += ny * pushC;
+              var rvx = c.vx - a.vx, rvy = c.vy - a.vy;
+              var rel = rvx * nx + rvy * ny;
+              if (rel < 0) {
+                var imp = -(1 + rest) * rel / (1 / ma + 1 / mc);
+                a.vx -= (imp / ma) * nx; a.vy -= (imp / ma) * ny;
+                c.vx += (imp / mc) * nx; c.vy += (imp / mc) * ny;
+                if (soundFx) {
+                  var now = performance.now();
+                  if (rel < -30 && now - Math.min(a.lastSnd, c.lastSnd) > 60) {
+                    a.lastSnd = c.lastSnd = now;
+                    playSound(ballSoundSel.value, strengthOf(Math.abs(rel)), ((a.x + c.x) / 2) / W);
+                    ripple((a.x + c.x) / 2, (a.y + c.y) / 2, "#ffffff", Math.max(a.r, c.r) * 0.8);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function step(dt) {
+        var h = dt / SUBSTEPS;
+        for (var s = 0; s < SUBSTEPS; s++) {
+          var i, it;
+          for (i = 0; i < balls.length; i++) {
+            var b = balls[i];
+            b.vy += GRAV * h;
+            b.x += b.vx * h;
+            b.y += b.vy * h;
+          }
+          // iterate wall + pair solving so stacked contacts settle
+          // without leaking vertical bounce into rolling
+          for (it = 0; it < ITERATIONS; it++) {
+            for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+            solvePairs(it === 0);
+          }
+          // final safety: anything still past a wall is pushed back AND
+          // its wall-facing velocity is reflected with `rest` — never
+          // position-only, which used to swallow bounce silently.
+          for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, W, H);
+        // floor line
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, H - 0.5); ctx.lineTo(W, H - 0.5);
+        ctx.stroke();
+
+        // ripples
+        for (var i = ripples.length - 1; i >= 0; i--) {
+          var rp = ripples[i];
+          rp.r += 2.6; rp.a -= 0.022;
+          if (rp.a <= 0) { ripples.splice(i, 1); continue; }
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+          ctx.strokeStyle = rp.color;
+          ctx.globalAlpha = Math.max(rp.a, 0);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // balls — always perfect circles
+        for (var k = 0; k < balls.length; k++) {
+          var b = balls[k];
+          var grad = ctx.createRadialGradient(
+            b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.15,
+            b.x, b.y, b.r
+          );
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.25, b.color);
+          grad.addColorStop(1, b.color);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(b.x - b.r * 0.34, b.y - b.r * 0.38, b.r * 0.22, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.fill();
+        }
+      }
+
+      var lastT = performance.now();
+      function loop(now) {
+        var dt = Math.min((now - lastT) / 1000, 0.033);
+        lastT = now;
+        if (running) step(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      /* ================= Controls ================= */
+      countRange.addEventListener("input", function () {
+        countVal.textContent = countRange.value + " 個";
+        setBallCount(parseInt(countRange.value, 10));
+      });
+      volumeRange.addEventListener("input", function () {
+        volumeVal.textContent = volumeRange.value + "%";
+        if (master) master.gain.value = parseFloat(volumeRange.value) / 100 * 0.9;
+      });
+      restRange.addEventListener("input", function () {
+        rest = parseFloat(restRange.value);
+        restVal.textContent = rest.toFixed(2);
+      });
+
+      var pauseBtn = document.getElementById("pauseBtn");
+      pauseBtn.addEventListener("click", function () {
+        running = !running;
+        pauseBtn.textContent = running ? "一時停止" : "再開";
+      });
+      document.getElementById("resetBtn").addEventListener("click", function () {
+        balls = [];
+        setBallCount(parseInt(countRange.value, 10));
+      });
+
+      // click / tap on stage: burst balls away from the point (+ unlock audio)
+      var hint = document.getElementById("stageHint");
+      var hintShown = true;
+      hint.classList.add("show");
+      function stagePoint(evt) {
+        var rect = canvas.getBoundingClientRect();
+        var cx = (evt.touches ? evt.touches[0].clientX : evt.clientX);
+        var cy = (evt.touches ? evt.touches[0].clientY : evt.clientY);
+        return { x: (cx - rect.left) / rect.width * W, y: (cy - rect.top) / rect.height * H };
+      }
+      canvas.addEventListener("pointerdown", function (evt) {
+        ensureAudio();
+        if (hintShown) { hint.classList.remove("show"); hintShown = false; }
+        var p = stagePoint(evt);
+        for (var i = 0; i < balls.length; i++) {
+          var b = balls[i];
+          var dx = b.x - p.x, dy = b.y - p.y;
+          var d = Math.sqrt(dx * dx + dy * dy) || 1;
+          var force = Math.max(0, 1 - d / 340) * 560;
+          b.vx += (dx / d) * force;
+          b.vy += (dy / d) * force - 60;
+        }
+        ripple(p.x, p.y, "#ffffff", 10);
+      });
+
+      // any first interaction unlocks audio
+      document.addEventListener("pointerdown", function () {
+        ensureAudio();
+        if (hintShown) { hint.classList.remove("show"); hintShown = false; }
+      }, { once: true });
+
+      // preview buttons
+      var prevBtns = document.querySelectorAll("[data-preview]");
+      for (var p = 0; p < prevBtns.length; p++) {
+        prevBtns[p].addEventListener("click", function () {
+          playSound(this.getAttribute("data-preview"), 0.85, 0.3 + Math.random() * 0.4);
+        });
+      }
+
+      setBallCount(parseInt(countRange.value, 10));
+      requestAnimationFrame(function (t) { lastT = t; requestAnimationFrame(loop); });
+    </script>
+  </body>
+</html>
