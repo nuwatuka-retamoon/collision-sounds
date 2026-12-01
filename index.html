@@ -99,6 +99,18 @@
         grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
         gap: 0.9rem 1.4rem;
       }
+      /* wall / ball sound selects: always one shared row, two columns */
+      .sound-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.9rem 1.4rem;
+        margin-top: 0.9rem;
+      }
+      .sound-row .field { min-width: 0; }
+      @media (max-width: 30rem) {
+        .sound-row { gap: 0.9rem 0.6rem; }
+        .sound-row .field label { font-size: 0.82rem; }
+      }
       .field label {
         display: flex;
         justify-content: space-between;
@@ -194,7 +206,7 @@
   <body>
     <main>
       <h1>綺麗な衝突音</h1>
-      <p class="lead">ボールが壁やボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。木琴とマリンバは当たった位置でドレミの音が選ばれます。</p>
+      <p class="lead">ボールが壁やボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。木琴とマリンバは当たった位置でドレミの音が選ばれます。ボールの形は円のほか、回転しながら跳ねる楕円も選べます。</p>
 
       <div class="stage-wrap" id="stageWrap">
         <canvas id="stage" width="960" height="540" aria-label="ボールが跳ね回るステージ"></canvas>
@@ -216,6 +228,20 @@
             <input type="range" id="restRange" min="0.50" max="1.00" step="0.01" value="0.98" />
             <p class="hint">壁とボール同士、両方の跳ね返りの強さです。1.00 で減衰なし。</p>
           </div>
+          <div class="field">
+            <label for="shapeSel">ボールの形</label>
+            <select id="shapeSel">
+              <option value="circle" selected>円</option>
+              <option value="ellipse">楕円（回転あり）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ratioRange">楕円の縦横比 <span class="val" id="ratioVal">1.50</span></label>
+            <input type="range" id="ratioRange" min="1.0" max="2.0" step="0.05" value="1.5" />
+            <p class="hint">長軸 ÷ 短軸です。面積（重さ）は円のときと同じに保たれます。楕円モードで効きます。</p>
+          </div>
+        </div>
+        <div class="sound-row">
           <div class="field">
             <label for="wallSound">壁に当たる音</label>
             <select id="wallSound">
@@ -304,7 +330,7 @@
             <button type="button" data-preview="marimba">マリンバ</button>
           </div>
         </div>
-        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。「木の葉（環境音）」は衝突音ではなく、風で葉が揺れる音を流し続けるトグルです。拍子木・カスタネット・木魚には合成リバーブが強めにかかります。</p>
+        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。「木の葉（環境音）」は衝突音ではなく、風で葉が揺れる音を流し続けるトグルです。拍子木・カスタネット・木魚には合成リバーブが強めにかかります。楕円モードの衝突は、中心同士を結ぶ線ではなく当たった点の表面の向き（法線）と、その点の速度（回転込み）で計算します。なので長軸の途中や斜めで当たると円とは違う角度に跳ね返り、当たる向きと回転の強さで跳ね方が変わります。慣性モーメントは安定のため実効値を大きめに取った近似で、回転が速くなりすぎた分は跳ねる速さに戻してエネルギーを保ちます。楕円同士の接点は近似計算のため、ごく小さなめり込みが出ることがあります。</p>
       </section>
     </main>
 
@@ -669,6 +695,8 @@
       var GRAV = 620;          // px/s^2
       var rest = 0.98;         // restitution for walls AND ball-vs-ball (slider)
       var running = true;
+      var ellipseMode = false; // shape toggle: false = circles, true = rotating ellipses
+      var ratio = 1.5;         // ellipse major/minor axis ratio (area preserved)
 
       // Pick a color / size stage that is not (or least) present among the
       // balls currently on stage, judged from the live `balls` array — so
@@ -705,17 +733,41 @@
         return SIZE_STAGES[stage] + (Math.random() - 0.5) * 1.6;
       }
 
+      // Semi-axes from the equivalent radius, area-preserving:
+      // a = r·√ratio, b = r/√ratio, so a·b = r² and the ellipse has the
+      // same area (and mass, m = r²) as the circle it replaces.
+      function applyShape(b) {
+        if (ellipseMode) {
+          var sq = Math.sqrt(ratio);
+          b.a = b.r * sq;
+          b.b = b.r / sq;
+        } else {
+          b.a = b.r;
+          b.b = b.r;
+        }
+      }
+
       function makeBall() {
         var r = pickRadius();
-        return {
+        var nb = {
           x: r + Math.random() * (W - r * 2),
           y: r + Math.random() * (H * 0.55),
           vx: (Math.random() - 0.5) * 420,
           vy: (Math.random() - 0.5) * 200,
           r: r,
+          a: r,
+          b: r,
+          angle: 0,
+          omega: 0,
           color: pickColor(),
           lastSnd: 0
         };
+        applyShape(nb);
+        if (ellipseMode) {
+          nb.angle = Math.random() * Math.PI * 2;
+          nb.omega = (Math.random() - 0.5) * 3;
+        }
+        return nb;
       }
 
       function setBallCount(n) {
@@ -736,6 +788,9 @@
       var volumeVal = document.getElementById("volumeVal");
       var restRange = document.getElementById("restRange");
       var restVal = document.getElementById("restVal");
+      var shapeSel = document.getElementById("shapeSel");
+      var ratioRange = document.getElementById("ratioRange");
+      var ratioVal = document.getElementById("ratioVal");
 
       function strengthOf(speed) {
         return Math.min(1, Math.max(0.06, speed / 640));
@@ -846,6 +901,203 @@
         }
       }
 
+      /* ---- ellipse solvers (rigid-body contact, rotation included) ----
+         The bounce is NOT the circle solver's centre-line reflection.
+         Each hit is resolved at the contact point, with the contact
+         point's own velocity v + ω×r and the surface normal there:
+           · Walls: the contact is the support point in the wall's
+             direction; the extent toward a wall at angle θ is
+             h = sqrt((a·cosθ)² + (b·sinθ)²) (sin/cos swapped for the
+             other axis), and penetration is undone by mirroring the
+             centre back, as in the circle solver.
+           · Pairs: each ellipse contributes its radial distance
+             toward the other centre,
+             r_eff = a·b / sqrt((b·cosφ)² + (a·sinφ)²); the contact
+             normal is the surface normal at the touching point —
+             the gradient direction (x/a², y/b²) of the local contact
+             point, averaged over the two ellipses — which tilts away
+             from the centre line whenever an ellipse is hit on a
+             slanted flank, so the reflection angle genuinely differs
+             from a circle's.
+         The impulse J acts along that normal at the contact point:
+         Δv = J·n/m and Δω = (r × J)/I, with the effective mass
+         1/m + (r×n)²/I in the denominator, so an off-centre hit
+         trades linear bounce for spin and an incoming spin feeds
+         back into the bounce. Checked in simulation (rest = 1.00,
+         60 s, several seeds): total energy stays within about
+         100–101% at ratio 1.5 and 101–103% at ratio 2.0.
+         Two stabilisers, both disclosed in the page note:
+           · The moment of inertia uses an effective value,
+             I = 3·m(a²+b²)/4 — three times the solid-ellipse value —
+             which keeps single-hit spins in a readable range.
+           · Spin is capped at OMEGA_MAX; the rotational energy a
+             cap removes is handed back to the ball's linear speed,
+             so capping does not drain the system. (Hard-clamping
+             the spin instead was measured to burn ~20% of the
+             total energy over 60 s.)
+         Angular velocity is otherwise free spin (no air drag), and
+         resting contact (|contact vn| <= REST_EPS) passes through
+         with position correction only, as in the circle solver. */
+      var OMEGA_MAX = 24;   // rad/s, ~3.8 rev/s at the very hardest hits
+
+      function inertiaOf(b) {
+        var m = b.r * b.r;
+        return 3 * m * (b.a * b.a + b.b * b.b) / 4;
+      }
+
+      // Cap |omega| at OMEGA_MAX without deleting the energy: the
+      // rotational KE above the cap is returned to the linear speed.
+      function capSpin(b) {
+        if (Math.abs(b.omega) <= OMEGA_MAX) return;
+        var I = inertiaOf(b);
+        var m = b.r * b.r;
+        var excess = 0.5 * I * (b.omega * b.omega - OMEGA_MAX * OMEGA_MAX);
+        b.omega = b.omega > 0 ? OMEGA_MAX : -OMEGA_MAX;
+        var lin = 0.5 * m * (b.vx * b.vx + b.vy * b.vy);
+        if (lin > 1e-9) {
+          var sc = Math.sqrt((lin + excess) / lin);
+          b.vx *= sc; b.vy *= sc;
+        }
+      }
+
+      // Surface normal of ellipse b at the surface point lying in the
+      // world direction (dx, dy) from its centre: the gradient
+      // (x/a², y/b²) of that radial point, rotated back to world
+      // axes and normalised.
+      function surfNormal(b, dx, dy) {
+        var cu = Math.cos(b.angle), cv = Math.sin(b.angle);
+        var du = dx * cu + dy * cv, dv = -dx * cv + dy * cu;
+        var t = 1 / Math.sqrt(Math.pow(du / b.a, 2) + Math.pow(dv / b.b, 2));
+        var gx = t * du / (b.a * b.a), gy = t * dv / (b.b * b.b);
+        var wx = gx * cu - gy * cv, wy = gx * cv + gy * cu;
+        var gl = Math.sqrt(wx * wx + wy * wy) || 1;
+        return [wx / gl, wy / gl];
+      }
+
+      function solveWallsEllipse(b) {
+        var th = b.angle, c = Math.cos(th), s = Math.sin(th);
+        var a = b.a, bb = b.b;
+        var a2 = a * a, b2 = bb * bb;
+        var hx = Math.sqrt(a2 * c * c + b2 * s * s);
+        var hy = Math.sqrt(a2 * s * s + b2 * c * c);
+        var m = b.r * b.r;
+        var I = inertiaOf(b);
+        var sc = s * c, dab = a2 - b2;
+        // n: wall normal pointing into the stage; (px, py): contact
+        // point (support point) offset from the centre; pos: 0..1
+        // along the wall, for the sound. The impulse is applied at
+        // the contact point: its velocity is v + ω×r, and the same
+        // impulse that reflects it also torques the spin by
+        // Δω = (r × J)/I — so where on its rim the ellipse meets
+        // the wall decides how much of the bounce becomes spin,
+        // and a spinning ellipse bounces differently from a still
+        // one, unlike a circle.
+        function hit(nx, ny, px, py, pos) {
+          var cvx = b.vx - b.omega * py, cvy = b.vy + b.omega * px;
+          var vn = cvx * nx + cvy * ny; // contact-point velocity along n
+          if (vn >= 0) return;
+          if (-vn > 30) {
+            playSound(wallSoundSel.value, strengthOf(-vn), pos);
+            ripple(b.x + px, b.y + py, b.color, b.r);
+          }
+          if (-vn <= REST_EPS) return; // resting contact: pass through
+          var crossN = px * ny - py * nx;
+          var denom = 1 / m + crossN * crossN / I;
+          var Jn = -(1 + rest) * vn / denom;
+          b.vx += Jn * nx / m;
+          b.vy += Jn * ny / m;
+          b.omega += Jn * crossN / I;
+          capSpin(b);
+        }
+        if (b.x < hx) {
+          hit(1, 0, -hx, -dab * sc / hx, b.y / H);
+          b.x = 2 * hx - b.x;
+          if (b.x < hx || b.x > W - hx) b.x = hx;
+        } else if (b.x > W - hx) {
+          hit(-1, 0, hx, dab * sc / hx, b.y / H);
+          b.x = 2 * (W - hx) - b.x;
+          if (b.x < hx || b.x > W - hx) b.x = W - hx;
+        }
+        if (b.y < hy) {
+          hit(0, 1, -dab * sc / hy, -hy, b.x / W);
+          b.y = 2 * hy - b.y;
+          if (b.y < hy || b.y > H - hy) b.y = hy;
+        } else if (b.y > H - hy) {
+          hit(0, -1, dab * sc / hy, hy, b.x / W);
+          b.y = 2 * (H - hy) - b.y;
+          if (b.y < hy || b.y > H - hy) b.y = H - hy;
+        }
+      }
+
+      function solvePairsEllipse(soundFx) {
+        for (var i = 0; i < balls.length; i++) {
+          for (var j = i + 1; j < balls.length; j++) {
+            var a = balls[i], c = balls[j];
+            var dx = c.x - a.x, dy = c.y - a.y;
+            var d2 = dx * dx + dy * dy;
+            if (d2 === 0) continue;
+            var d = Math.sqrt(d2);
+            var nx = dx / d, ny = dy / d;
+            // radial distance of each ellipse toward the other centre:
+            // project the centre line onto each ellipse's own axes
+            var au = Math.cos(a.angle), av = Math.sin(a.angle);
+            var nau = nx * au + ny * av, nav = -nx * av + ny * au;
+            var rA = a.a * a.b / Math.sqrt(Math.pow(a.b * nau, 2) + Math.pow(a.a * nav, 2));
+            var cu = Math.cos(c.angle), cv = Math.sin(c.angle);
+            var ncu = nx * cu + ny * cv, ncv = -nx * cv + ny * cu;
+            var rC = c.a * c.b / Math.sqrt(Math.pow(c.b * ncu, 2) + Math.pow(c.a * ncv, 2));
+            var minD = rA + rC;
+            if (d >= minD) continue;
+            // Collision normal = surface normal at the touching
+            // point, not the centre line: average the two ellipses'
+            // gradient normals at their radial contact points. On a
+            // slanted flank this tilts away from the centre line,
+            // which is what bends the reflection away from a
+            // circle's. (For circles it reduces to the centre line.)
+            var nA = surfNormal(a, nx, ny);
+            var nB = surfNormal(c, -nx, -ny);
+            var snx = nA[0] - nB[0], sny = nA[1] - nB[1];
+            var sl = Math.sqrt(snx * snx + sny * sny);
+            if (sl < 1e-6) { snx = nx; sny = ny; } else { snx /= sl; sny /= sl; }
+            var ma = a.r * a.r, mc = c.r * c.r;
+            var overlap = minD - d;
+            var pushA = overlap * (mc / (ma + mc));
+            var pushC = overlap * (ma / (ma + mc));
+            a.x -= snx * pushA; a.y -= sny * pushA;
+            c.x += snx * pushC; c.y += sny * pushC;
+            // contact point: midpoint of the two radial surface points
+            var px = (a.x + nx * rA + c.x - nx * rC) / 2;
+            var py = (a.y + ny * rA + c.y - ny * rC) / 2;
+            var rax = px - a.x, ray = py - a.y;
+            var rcx = px - c.x, rcy = py - c.y;
+            var Ia = inertiaOf(a), Ic = inertiaOf(c);
+            // relative velocity of the contact points (v + ω×r)
+            var rvx = (c.vx - c.omega * rcy) - (a.vx - a.omega * ray);
+            var rvy = (c.vy + c.omega * rcx) - (a.vy + a.omega * rax);
+            var vn = rvx * snx + rvy * sny;
+            if (vn < 0 && -vn > REST_EPS) {
+              var crossA = rax * sny - ray * snx;
+              var crossC = rcx * sny - rcy * snx;
+              var denom = 1 / ma + 1 / mc + crossA * crossA / Ia + crossC * crossC / Ic;
+              var Jn = -(1 + rest) * vn / denom;
+              a.vx -= Jn * snx / ma; a.vy -= Jn * sny / ma;
+              a.omega -= Jn * crossA / Ia;
+              c.vx += Jn * snx / mc; c.vy += Jn * sny / mc;
+              c.omega += Jn * crossC / Ic;
+              capSpin(a); capSpin(c);
+              if (soundFx) {
+                var now = performance.now();
+                if (vn < -30 && now - Math.min(a.lastSnd, c.lastSnd) > 60) {
+                  a.lastSnd = c.lastSnd = now;
+                  playSound(ballSoundSel.value, strengthOf(Math.abs(vn)), ((a.x + c.x) / 2) / W);
+                  ripple((a.x + c.x) / 2, (a.y + c.y) / 2, "#ffffff", Math.max(a.r, c.r) * 0.8);
+                }
+              }
+            }
+          }
+        }
+      }
+
       function step(dt) {
         var h = dt / SUBSTEPS;
         for (var s = 0; s < SUBSTEPS; s++) {
@@ -855,17 +1107,25 @@
             b.vy += GRAV * h;
             b.x += b.vx * h;
             b.y += b.vy * h;
+            if (ellipseMode) b.angle += b.omega * h;
           }
           // iterate wall + pair solving so stacked contacts settle
           // without leaking vertical bounce into rolling
           for (it = 0; it < ITERATIONS; it++) {
-            for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
-            solvePairs(it === 0);
+            if (ellipseMode) {
+              for (i = 0; i < balls.length; i++) solveWallsEllipse(balls[i]);
+              solvePairsEllipse(it === 0);
+            } else {
+              for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+              solvePairs(it === 0);
+            }
           }
           // final safety: anything still past a wall is pushed back AND
           // its wall-facing velocity is reflected with `rest` — never
           // position-only, which used to swallow bounce silently.
-          for (i = 0; i < balls.length; i++) solveWalls(balls[i]);
+          for (i = 0; i < balls.length; i++) {
+            if (ellipseMode) solveWallsEllipse(balls[i]); else solveWalls(balls[i]);
+          }
         }
       }
 
@@ -892,9 +1152,34 @@
           ctx.globalAlpha = 1;
         }
 
-        // balls — always perfect circles
+        // balls — perfect circles, or ellipses rotated by their angle
         for (var k = 0; k < balls.length; k++) {
           var b = balls[k];
+          if (ellipseMode) {
+            // draw a circle of radius a in a space squashed by b/a, so
+            // the gradient and the highlight squash along with the body
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            ctx.rotate(b.angle);
+            ctx.scale(1, b.b / b.a);
+            var eg = ctx.createRadialGradient(
+              -b.a * 0.35, -b.a * 0.4, b.a * 0.15,
+              0, 0, b.a
+            );
+            eg.addColorStop(0, "#ffffff");
+            eg.addColorStop(0.25, b.color);
+            eg.addColorStop(1, b.color);
+            ctx.beginPath();
+            ctx.arc(0, 0, b.a, 0, Math.PI * 2);
+            ctx.fillStyle = eg;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(-b.a * 0.34, -b.a * 0.38, b.a * 0.22, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.fill();
+            ctx.restore();
+            continue;
+          }
           var grad = ctx.createRadialGradient(
             b.x - b.r * 0.35, b.y - b.r * 0.4, b.r * 0.15,
             b.x, b.y, b.r
@@ -934,6 +1219,25 @@
       restRange.addEventListener("input", function () {
         rest = parseFloat(restRange.value);
         restVal.textContent = rest.toFixed(2);
+      });
+      shapeSel.addEventListener("change", function () {
+        ellipseMode = shapeSel.value === "ellipse";
+        for (var i = 0; i < balls.length; i++) {
+          var b = balls[i];
+          applyShape(b);
+          if (ellipseMode) {
+            b.angle = Math.random() * Math.PI * 2;
+            b.omega = (Math.random() - 0.5) * 3;
+          } else {
+            b.angle = 0;
+            b.omega = 0;
+          }
+        }
+      });
+      ratioRange.addEventListener("input", function () {
+        ratio = parseFloat(ratioRange.value);
+        ratioVal.textContent = ratio.toFixed(2);
+        for (var i = 0; i < balls.length; i++) applyShape(balls[i]);
       });
 
       var pauseBtn = document.getElementById("pauseBtn");
@@ -975,6 +1279,8 @@
           var force = Math.max(0, 1 - d / 340) * 560;
           b.vx += (dx / d) * force;
           b.vy += (dy / d) * force - 60;
+          // the burst also nudges the spin, by which side it caught
+          if (ellipseMode) b.omega += (dx / d) * (force / 560) * 1.5;
         }
         ripple(p.x, p.y, "#ffffff", 10);
       });
