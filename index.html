@@ -165,6 +165,20 @@
         font-size: 0.9rem;
       }
       .preview button:hover { border-color: var(--accent); }
+      .preview .group-label {
+        width: 100%;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--ink-soft);
+        margin-top: 0.35rem;
+      }
+      .preview .group-label:first-child { margin-top: 0; }
+      .actions button[aria-pressed="true"] {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
       .note {
         margin-top: 1rem;
         font-size: 0.85rem;
@@ -180,7 +194,7 @@
   <body>
     <main>
       <h1>綺麗な衝突音</h1>
-      <p class="lead">ボールが壁やボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。</p>
+      <p class="lead">ボールが壁やボール同士にぶつかるたび、Web Audio でその場で合成した音が鳴ります。サンプル音源は使っていません。衝突が強いほど大きく、当たった位置で音程が少し変わります。音色は定番6種に、拍子木・木魚・将棋の駒などの木の音9種と、音階で鳴る木琴・マリンバを加えた全17種。木琴とマリンバは当たった位置でドレミの音が選ばれます。</p>
 
       <div class="stage-wrap" id="stageWrap">
         <canvas id="stage" width="960" height="540" aria-label="ボールが跳ね回るステージ"></canvas>
@@ -205,43 +219,92 @@
           <div class="field">
             <label for="wallSound">壁に当たる音</label>
             <select id="wallSound">
-              <option value="crystal" selected>クリスタル</option>
-              <option value="glass">グラス</option>
-              <option value="bowl">金属ボウル</option>
-              <option value="wood">木</option>
-              <option value="drop">水滴</option>
-              <option value="chime">風鈴</option>
+              <optgroup label="定番">
+                <option value="crystal" selected>クリスタル</option>
+                <option value="glass">グラス</option>
+                <option value="bowl">金属ボウル</option>
+                <option value="wood">木</option>
+                <option value="drop">水滴</option>
+                <option value="chime">風鈴</option>
+              </optgroup>
+              <optgroup label="木の音">
+                <option value="hyoshigi">拍子木</option>
+                <option value="woodblock">ウッドブロック</option>
+                <option value="castanet">カスタネット</option>
+                <option value="branch">枝が折れる</option>
+                <option value="knock">ドアノック</option>
+                <option value="bamboo">竹の筒</option>
+                <option value="mokugyo">木魚</option>
+                <option value="logdrum">ログドラム</option>
+                <option value="shogi">将棋の駒</option>
+              </optgroup>
+              <optgroup label="鍵盤（音階で鳴る）">
+                <option value="xylophone">木琴</option>
+                <option value="marimba">マリンバ</option>
+              </optgroup>
             </select>
           </div>
           <div class="field">
             <label for="ballSound">ボール同士の音</label>
             <select id="ballSound">
-              <option value="glass" selected>グラス</option>
-              <option value="crystal">クリスタル</option>
-              <option value="bowl">金属ボウル</option>
-              <option value="wood">木</option>
-              <option value="drop">水滴</option>
-              <option value="chime">風鈴</option>
+              <optgroup label="定番">
+                <option value="glass" selected>グラス</option>
+                <option value="crystal">クリスタル</option>
+                <option value="bowl">金属ボウル</option>
+                <option value="wood">木</option>
+                <option value="drop">水滴</option>
+                <option value="chime">風鈴</option>
+              </optgroup>
+              <optgroup label="木の音">
+                <option value="hyoshigi">拍子木</option>
+                <option value="woodblock">ウッドブロック</option>
+                <option value="castanet">カスタネット</option>
+                <option value="branch">枝が折れる</option>
+                <option value="knock">ドアノック</option>
+                <option value="bamboo">竹の筒</option>
+                <option value="mokugyo">木魚</option>
+                <option value="logdrum">ログドラム</option>
+                <option value="shogi">将棋の駒</option>
+              </optgroup>
+              <optgroup label="鍵盤（音階で鳴る）">
+                <option value="xylophone">木琴</option>
+                <option value="marimba">マリンバ</option>
+              </optgroup>
             </select>
           </div>
         </div>
         <div class="actions">
           <button type="button" class="primary" id="pauseBtn">一時停止</button>
           <button type="button" id="resetBtn">ボールを入れ直す</button>
+          <button type="button" id="leavesBtn" aria-pressed="false">木の葉（環境音）：オフ</button>
         </div>
 
         <div class="preview">
           <h2>音色を試聴</h2>
           <div class="row">
+            <span class="group-label">定番</span>
             <button type="button" data-preview="crystal">クリスタル</button>
             <button type="button" data-preview="glass">グラス</button>
             <button type="button" data-preview="bowl">金属ボウル</button>
             <button type="button" data-preview="wood">木</button>
             <button type="button" data-preview="drop">水滴</button>
             <button type="button" data-preview="chime">風鈴</button>
+            <span class="group-label">木の音</span>
+            <button type="button" data-preview="hyoshigi">拍子木</button>
+            <button type="button" data-preview="woodblock">ウッドブロック</button>
+            <button type="button" data-preview="castanet">カスタネット</button>
+            <button type="button" data-preview="branch">枝が折れる</button>
+            <button type="button" data-preview="knock">ドアノック</button>
+            <button type="button" data-preview="bamboo">竹の筒</button>
+            <button type="button" data-preview="mokugyo">木魚</button>
+            <button type="button" data-preview="logdrum">ログドラム</button>
+            <button type="button" data-preview="shogi">将棋の駒</button>
+            <span class="group-label">鍵盤（音階で鳴る）</span>
+            <button type="button" data-preview="xylophone">木琴</button>
+            <button type="button" data-preview="marimba">マリンバ</button>
           </div>
         </div>
-        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。</p>
+        <p class="note">ステージをクリック／タップすると、その場所からボールが弾けます。音はブラウザの仕様で、最初の操作のあとに有効になります。「木の葉（環境音）」は衝突音ではなく、風で葉が揺れる音を流し続けるトグルです。拍子木・カスタネット・木魚には合成リバーブが強めにかかります。</p>
       </section>
     </main>
 
@@ -252,8 +315,22 @@
       var actx = null;
       var master = null;
       var noiseBuf = null;
+      var convolver = null;
       var activeVoices = 0;
-      var MAX_VOICES = 14;
+      var MAX_VOICES = 28;
+
+      // Synthetic impulse response: ~2.2s of exponentially decaying noise.
+      function makeImpulse() {
+        var len = Math.floor(actx.sampleRate * 2.2);
+        var buf = actx.createBuffer(2, len, actx.sampleRate);
+        for (var ch = 0; ch < 2; ch++) {
+          var d = buf.getChannelData(ch);
+          for (var i = 0; i < len; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+          }
+        }
+        return buf;
+      }
 
       function ensureAudio() {
         if (!actx) {
@@ -267,6 +344,12 @@
           master = actx.createGain();
           master.gain.value = parseFloat(volumeRange.value) / 100 * 0.9;
           master.connect(comp);
+          // shared reverb: convolver returns to master; voices send into it
+          convolver = actx.createConvolver();
+          convolver.buffer = makeImpulse();
+          var wet = actx.createGain();
+          wet.gain.value = 0.9;
+          convolver.connect(wet); wet.connect(master);
           // shared noise buffer (2s white noise)
           noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
           var d = noiseBuf.getChannelData(0);
@@ -276,10 +359,23 @@
         return true;
       }
 
+      // Route a voice gain to master (dry) and, when rev > 0, into the
+      // shared convolver with that send level.
+      function route(g, rev) {
+        g.connect(master);
+        if (rev && rev > 0 && convolver) {
+          var send = actx.createGain();
+          send.gain.value = rev;
+          g.connect(send); send.connect(convolver);
+        }
+      }
+
       // One decaying partial (oscillator + exponential envelope).
-      function partial(freq, gainPeak, decay, type, delay) {
+      // opts: { delay, rev }
+      function partial(freq, gainPeak, decay, type, opts) {
         if (activeVoices > MAX_VOICES) return;
-        var t0 = actx.currentTime + (delay || 0);
+        opts = opts || {};
+        var t0 = actx.currentTime + (opts.delay || 0);
         var osc = actx.createOscillator();
         osc.type = type || "sine";
         osc.frequency.value = freq;
@@ -287,35 +383,47 @@
         g.gain.setValueAtTime(0.0001, t0);
         g.gain.exponentialRampToValueAtTime(Math.max(gainPeak, 0.0002), t0 + 0.004);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
-        osc.connect(g); g.connect(master);
+        osc.connect(g); route(g, opts.rev);
         activeVoices++;
         osc.onended = function () { activeVoices--; };
         osc.start(t0); osc.stop(t0 + decay + 0.05);
       }
 
       // Short filtered noise burst = the "attack" of a hit.
-      function noiseHit(gainPeak, decay, filterFreq, type) {
+      // opts: { delay, q, rev }
+      function noiseHit(gainPeak, decay, filterFreq, type, opts) {
         if (activeVoices > MAX_VOICES) return;
-        var t0 = actx.currentTime;
+        opts = opts || {};
+        var t0 = actx.currentTime + (opts.delay || 0);
         var src = actx.createBufferSource();
         src.buffer = noiseBuf;
         src.playbackRate.value = 0.9 + Math.random() * 0.2;
         var f = actx.createBiquadFilter();
         f.type = type || "highpass";
         f.frequency.value = filterFreq;
+        if (opts.q) f.Q.value = opts.q;
         var g = actx.createGain();
-        g.gain.setValueAtTime(gainPeak, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(Math.max(gainPeak, 0.0002), t0 + 0.003);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
-        src.connect(f); f.connect(g); g.connect(master);
+        src.connect(f); f.connect(g); route(g, opts.rev);
         activeVoices++;
         src.onended = function () { activeVoices--; };
         src.start(t0); src.stop(t0 + decay + 0.05);
       }
 
       var CHIME_SCALE = [1568, 1760, 2093, 2349, 2637, 3136];
+      // C major scale for the pitched bars: C5..C6 (xylophone range)
+      var BAR_SCALE = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50];
 
-      // kind: crystal | glass | bowl | wood | drop | chime
-      // strength: 0..1 (impact), position: 0..1 (where it hit, left→right)
+      function barNote(position, octaveDown) {
+        var idx = Math.floor(Math.min(Math.max(position, 0), 0.999) * BAR_SCALE.length);
+        var f = BAR_SCALE[idx];
+        return octaveDown ? f / 2 : f;
+      }
+
+      // All 17 kinds are synthesized. strength: 0..1 (impact),
+      // position: 0..1 (where it hit, left→right).
       function playSound(kind, strength, position) {
         if (!ensureAudio()) return;
         var vol = 0.08 + strength * 0.6;
@@ -378,13 +486,166 @@
             for (i = 0; i < picks.length; i++) {
               var cf = picks[i] * (0.97 + position * 0.06);
               var dl = i * (0.05 + Math.random() * 0.1);
-              partial(cf, vol * 0.75, 2.6, "sine", dl);
-              partial(cf * 2.76, vol * 0.28, 1.6, "sine", dl);
-              partial(cf * 5.40, vol * 0.10, 0.9, "sine", dl);
+              partial(cf, vol * 0.75, 2.6, "sine", { delay: dl });
+              partial(cf * 2.76, vol * 0.28, 1.6, "sine", { delay: dl });
+              partial(cf * 5.40, vol * 0.10, 0.9, "sine", { delay: dl });
             }
             break;
           }
+
+          /* ---------- 木の音 (v4 parameters) ---------- */
+          case "hyoshigi": { // 拍子木: low version, double strike, strong reverb
+            var REV = 0.55;
+            for (i = 0; i < 2; i++) {
+              var dl2 = i * 0.17, gv = vol * (i === 0 ? 1 : 0.65);
+              noiseHit(gv * 0.95, 0.07, 820 * pf, "bandpass", { delay: dl2, q: 1.2, rev: REV });
+              partial(545 * pf, gv * 0.5, 0.18, "sine", { delay: dl2, rev: REV });
+              partial(770 * pf, gv * 0.3, 0.12, "sine", { delay: dl2, rev: REV });
+              partial(288 * pf, gv * 0.35, 0.25, "sine", { delay: dl2, rev: REV });
+            }
+            break;
+          }
+          case "woodblock": // ウッドブロック
+            partial(840 * pf, vol * 0.85, 0.12, "sine", { rev: 0.08 });
+            partial(1240 * pf, vol * 0.4, 0.08, "sine", { rev: 0.08 });
+            noiseHit(vol * 0.4, 0.03, 1800 * pf, "bandpass", { q: 1.1, rev: 0.08 });
+            break;
+          case "castanet": { // カスタネット: low version, double strike, strong reverb
+            var REV2 = 0.5;
+            for (i = 0; i < 2; i++) {
+              var dl3 = i * 0.10, gv2 = vol * (i === 0 ? 1 : 0.7);
+              noiseHit(gv2 * 0.9, 0.04, 1500 * pf, "bandpass", { delay: dl3, q: 1.5, rev: REV2 });
+              partial(925 * pf, gv2 * 0.35, 0.07, "sine", { delay: dl3, rev: REV2 });
+              partial(620 * pf, gv2 * 0.3, 0.09, "sine", { delay: dl3, rev: REV2 });
+            }
+            break;
+          }
+          case "branch": // 枝が折れる: 3-stage snap, high → mid → low
+            noiseHit(vol * 0.8, 0.05, 2000 * pf, "highpass", { rev: 0.05 });
+            noiseHit(vol * 0.85, 0.07, 900 * pf, "bandpass", { delay: 0.06, q: 1.0, rev: 0.05 });
+            noiseHit(vol * 0.9, 0.12, 480 * pf, "bandpass", { delay: 0.13, q: 1.0, rev: 0.05 });
+            partial(210 * pf, vol * 0.4, 0.15, "triangle", { delay: 0.1, rev: 0.05 });
+            break;
+          case "knock": // ドアノック: higher version, double knock
+            for (i = 0; i < 2; i++) {
+              var dl4 = i * 0.22, gv3 = vol * (i === 0 ? 1 : 0.85);
+              partial(262 * pf, gv3 * 0.75, 0.14, "triangle", { delay: dl4, rev: 0.1 });
+              partial(554 * pf, gv3 * 0.3, 0.09, "sine", { delay: dl4, rev: 0.1 });
+              partial(784 * pf, gv3 * 0.18, 0.06, "sine", { delay: dl4, rev: 0.1 });
+              noiseHit(gv3 * 0.35, 0.03, 1550 * pf, "bandpass", { delay: dl4, q: 1.0, rev: 0.1 });
+            }
+            break;
+          case "bamboo": // 竹の筒
+            partial(690 * pf, vol * 0.65, 0.3, "sine", { rev: 0.12 });
+            partial(1030 * pf, vol * 0.3, 0.2, "sine", { rev: 0.12 });
+            partial(1560 * pf, vol * 0.18, 0.12, "sine", { rev: 0.12 });
+            noiseHit(vol * 0.3, 0.03, 2400 * pf, "bandpass", { q: 1.2, rev: 0.12 });
+            break;
+          case "mokugyo": { // 木魚: low version, pitch drop, strong reverb
+            if (activeVoices <= MAX_VOICES) {
+              var t1 = actx.currentTime;
+              var o1 = actx.createOscillator();
+              o1.type = "sine";
+              o1.frequency.setValueAtTime(205 * pf, t1);
+              o1.frequency.exponentialRampToValueAtTime(140 * pf, t1 + 0.18);
+              var g1 = actx.createGain();
+              g1.gain.setValueAtTime(0.0001, t1);
+              g1.gain.exponentialRampToValueAtTime(vol * 0.95, t1 + 0.01);
+              g1.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.42);
+              o1.connect(g1); route(g1, 0.55);
+              activeVoices++;
+              o1.onended = function () { activeVoices--; };
+              o1.start(t1); o1.stop(t1 + 0.5);
+            }
+            partial(382 * pf, vol * 0.25, 0.15, "sine", { rev: 0.55 });
+            noiseHit(vol * 0.4, 0.05, 480 * pf, "bandpass", { q: 1.2, rev: 0.55 });
+            break;
+          }
+          case "logdrum": // ログドラム
+            partial(196 * pf, vol * 0.85, 0.5, "sine", { rev: 0.1 });
+            partial(392 * pf, vol * 0.35, 0.35, "sine", { rev: 0.1 });
+            partial(587 * pf, vol * 0.2, 0.22, "sine", { rev: 0.1 });
+            noiseHit(vol * 0.3, 0.04, 900, "lowpass", { rev: 0.1 });
+            break;
+          case "shogi": // 将棋の駒: sharp "pishi" attack + quiet board resonance
+            noiseHit(vol * 0.95, 0.016, 4200 * pf, "bandpass", { q: 1.4, rev: 0.15 });
+            noiseHit(vol * 0.5, 0.02, 5200, "highpass", { rev: 0.15 });
+            partial(2310 * pf, vol * 0.4, 0.03, "sine", { rev: 0.15 });
+            partial(3410 * pf, vol * 0.25, 0.02, "sine", { rev: 0.15 });
+            partial(318 * pf, vol * 0.28, 0.5, "sine", { rev: 0.15 });
+            partial(523 * pf, vol * 0.18, 0.35, "sine", { rev: 0.15 });
+            break;
+
+          /* ---------- 鍵盤: position picks a scale note ---------- */
+          case "xylophone": { // 木琴: hard bright bar, fast-decaying highs
+            f = barNote(position, false);
+            partial(f, vol, 0.55, "sine", { rev: 0.08 });
+            partial(f * 3.98, vol * 0.45, 0.18, "sine", { rev: 0.08 });
+            partial(f * 9.96, vol * 0.16, 0.07, "sine", { rev: 0.08 });
+            partial(f * 2.00, vol * 0.10, 0.3, "sine", { rev: 0.08 });
+            noiseHit(vol * 0.15, 0.015, 2500, "bandpass", { q: 1.0, rev: 0.08 });
+            break;
+          }
+          case "marimba": { // マリンバ: one octave down, soft and long
+            f = barNote(position, true);
+            partial(f, vol, 1.3, "sine", { rev: 0.1 });
+            partial(f * 3.92, vol * 0.28, 0.5, "sine", { rev: 0.1 });
+            partial(f * 9.24, vol * 0.08, 0.2, "sine", { rev: 0.1 });
+            partial(f * 2.00, vol * 0.16, 0.8, "sine", { rev: 0.1 });
+            noiseHit(vol * 0.1, 0.02, 1200, "bandpass", { q: 1.0, rev: 0.1 });
+            break;
+          }
         }
+      }
+
+      /* ================= 木の葉: looping ambience (not a hit sound) =================
+         Looping noise through a bandpass at 620Hz; two slow LFOs wander
+         the level and the band so it breathes like wind, and a timer
+         drops in a small extra rustle now and then. */
+      var leaves = { on: false, nodes: null, timer: null };
+
+      function leavesRustle() {
+        if (!leaves.on) return;
+        noiseHit(0.02 + Math.random() * 0.045, 0.15 + Math.random() * 0.2,
+          1100 + Math.random() * 1400, "bandpass", { q: 0.9, rev: 0.2 });
+        leaves.timer = setTimeout(leavesRustle, 800 + Math.random() * 2400);
+      }
+
+      function startLeaves() {
+        if (!ensureAudio() || leaves.nodes) return;
+        var src = actx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        var filt = actx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.value = 620;
+        filt.Q.value = 0.7;
+        var g = actx.createGain();
+        g.gain.value = 0;
+        g.gain.setTargetAtTime(0.11, actx.currentTime, 0.8);
+        // slow wander: level ±0.05 at 0.08Hz, band ±260Hz at 0.05Hz
+        var lfoAmp = actx.createOscillator(); lfoAmp.type = "sine"; lfoAmp.frequency.value = 0.08;
+        var lfoAmpG = actx.createGain(); lfoAmpG.gain.value = 0.05;
+        lfoAmp.connect(lfoAmpG); lfoAmpG.connect(g.gain);
+        var lfoBand = actx.createOscillator(); lfoBand.type = "sine"; lfoBand.frequency.value = 0.05;
+        var lfoBandG = actx.createGain(); lfoBandG.gain.value = 260;
+        lfoBand.connect(lfoBandG); lfoBandG.connect(filt.frequency);
+        src.connect(filt); filt.connect(g); g.connect(master);
+        src.start(); lfoAmp.start(); lfoBand.start();
+        leaves.nodes = { src: src, gain: g, lfoAmp: lfoAmp, lfoBand: lfoBand };
+        leaves.timer = setTimeout(leavesRustle, 600);
+      }
+
+      function stopLeaves() {
+        if (!leaves.nodes) return;
+        var n = leaves.nodes;
+        leaves.nodes = null;
+        if (leaves.timer) { clearTimeout(leaves.timer); leaves.timer = null; }
+        n.gain.gain.setTargetAtTime(0, actx.currentTime, 0.25);
+        setTimeout(function () {
+          try { n.src.stop(); n.lfoAmp.stop(); n.lfoBand.stop(); } catch (e) {}
+          try { n.src.disconnect(); n.gain.disconnect(); } catch (e) {}
+        }, 1200);
       }
 
       /* ================= Stage & physics (logical 960x540, 16:9) ================= */
@@ -683,6 +944,14 @@
       document.getElementById("resetBtn").addEventListener("click", function () {
         balls = [];
         setBallCount(parseInt(countRange.value, 10));
+      });
+
+      var leavesBtn = document.getElementById("leavesBtn");
+      leavesBtn.addEventListener("click", function () {
+        leaves.on = !leaves.on;
+        if (leaves.on) startLeaves(); else stopLeaves();
+        leavesBtn.setAttribute("aria-pressed", leaves.on ? "true" : "false");
+        leavesBtn.textContent = leaves.on ? "木の葉（環境音）：オン" : "木の葉（環境音）：オフ";
       });
 
       // click / tap on stage: burst balls away from the point (+ unlock audio)
